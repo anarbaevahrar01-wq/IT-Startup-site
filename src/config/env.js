@@ -35,8 +35,17 @@ export const config = Object.freeze({
     public: path.join(rootDir, 'public'),
     nodeModules: path.join(rootDir, 'node_modules'),
     storage: storageDir,
-    uploads: path.join(storageDir, 'uploads'),
+    uploads: path.join(storageDir, 'uploads'),   // старые файлы с диска (до переноса фото в базу)
     database: process.env.DATABASE_PATH ?? path.join(storageDir, 'qrdine.db'),
+  },
+
+  /**
+   * База данных. Без DATABASE_URL — локальный файл SQLite storage/qrdine.db.
+   * На Render: DATABASE_URL = Internal Database URL базы Render Postgres
+   * (postgresql://…) — данные не пропадают при деплое.
+   */
+  database: {
+    url: process.env.DATABASE_URL || `file:${process.env.DATABASE_PATH ?? path.join(storageDir, 'qrdine.db')}`,
   },
 
   /**

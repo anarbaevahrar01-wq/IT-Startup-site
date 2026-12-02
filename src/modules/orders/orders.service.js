@@ -11,11 +11,11 @@ import { ordersRepo } from './orders.repository.js';
 // Без похожих символов (0/O, 1/I), чтобы код было легко продиктовать
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-function generateOrderCode() {
+async function generateOrderCode() {
   for (;;) {
     let code = '';
     for (let i = 0; i < 6; i++) code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
-    if (!ordersRepo.codeExists(code)) return code;
+    if (!await ordersRepo.codeExists(code)) return code;
   }
 }
 
@@ -29,17 +29,17 @@ export class OrderError extends Error {}
  * @param {{customer_name:string, phone:string|null, comment:string|null, table_id:number}} params.input
  * @returns {string} публичный код заказа
  */
-export function placeOrder({ session, user, input }) {
-  const cart = summarizeCart(session);
+export async function placeOrder({ session, user, input }) {
+  const cart = await summarizeCart(session);
   if (cart.isEmpty) throw new OrderError('Себет бос');
 
-  const table = cafesRepo.tables.findById(cart.cafe.id, input.table_id);
+  const table = await cafesRepo.tables.findById(cart.cafe.id, input.table_id);
   if (!table) throw new OrderError('Үстелді таңдаңыз');
 
-  const code = generateOrderCode();
+  const code = await generateOrderCode();
 
-  transaction(() => {
-    ordersRepo.create(
+  await transaction(async () => {
+    await ordersRepo.create(
       {
         code,
         cafe_id: cart.cafe.id,

@@ -4,10 +4,13 @@
  * seedIfEmpty() вызывается при каждом старте сервера, но ничего не делает,
  * если данные уже есть:
  *  - создаёт администратора из .env (ADMIN_EMAIL / ADMIN_PASSWORD), если админа нет;
- *  - создаёт демо-кафе Volidam с меню и столами, если кафе нет.
+ *  - создаёт демо-кафе Volidam с меню и столами, если кафе нет;
+ *  - один раз добавляет ресторан Qazagym (если его удалят в админке —
+ *    обратно не создаётся: факт добавления записан в schema_migrations).
  */
 import { config } from '#src/config/env.js';
-import { db, transaction } from './index.js';
+import { db } from './index.js';
+import { QAZAGYM, QAZAGYM_MENU, QAZAGYM_TABLES } from './data/qazagym.js';
 import { hashPassword } from '#src/lib/password.js';
 import { usersRepo } from '#src/modules/auth/users.repository.js';
 import { cafesRepo } from '#src/modules/cafes/cafes.repository.js';
@@ -69,8 +72,8 @@ const VOLIDAM_MENU = [
 ];
 
 async function ensureAdmin() {
-  if (usersRepo.countAdmins() > 0) return;
-  usersRepo.create({
+  if ((await usersRepo.countAdmins()) > 0) return;
+  await usersRepo.create({
     name: config.admin.name,
     email: config.admin.email.toLowerCase(),
     passwordHash: await hashPassword(config.admin.password),
@@ -79,29 +82,72 @@ async function ensureAdmin() {
   console.log(`[seed] создан администратор ${config.admin.email}`);
 }
 
-function ensureDemoCafe() {
-  if (cafesRepo.listAll().length > 0) return;
+const CAFE_FIELDS = ['slug', 'name', 'tagline', 'description', 'address', 'hours', 'phone', 'instagram', 'cover_url'];
 
-  transaction(() => {
-    const cafeId = cafesRepo.create(VOLIDAM);
-    for (let i = 0; i < 6; i++) cafesRepo.tables.addNext(cafeId, i < 2 ? 'VIP кабинка' : null);
-
-    const insertCategory = db.prepare('INSERT INTO categories (cafe_id, name, position) VALUES (?, ?, ?)');
-    const insertItem = db.prepare(`
-      INSERT INTO menu_items (cafe_id, category_id, name, description, price, image_url, position)
-      VALUES (?, ?, ?, ?, ?, ?, ?)`);
-
-    VOLIDAM_MENU.forEach(([category, items], categoryIndex) => {
-      const categoryId = Number(insertCategory.run(cafeId, category, categoryIndex).lastInsertRowid);
-      items.forEach(([name, price, image, description = null], position) => {
-        insertItem.run(cafeId, categoryId, name, description, price, `/img/menu/${image}`, position);
+/**
+ * Создаёт кафе со столами и меню ОДНИМ пакетом (batch) — он выполняется
+ * атомарно (всё или ничего) и на облачной базе это один сетевой запрос.
+ * id кафе и категорий подставляются подзапросами по slug и названию.
+ * @param {Array<[string, Array<[string, number, string, string?]>]>} menu
+ * @param {(file: string) => string} imageUrl
+ */
+async function createCafeWithMenu(cafe, menu, tables, imageUrl, tableLabel = () => null) {
+  const cafeIdSql = '(SELECT id FROM cafes WHERE slug = ?)';
+  const statements = [{
+    sql: `INSERT INTO cafes (${CAFE_FIELDS.join(', ')}) VALUES (${CAFE_FIELDS.map(() => '?').join(', ')})`,
+    args: CAFE_FIELDS.map((field) => cafe[field] ?? null),
+  }];
+  for (let number = 1; number <= tables; number++) {
+    statements.push({
+      sql: `INSERT INTO dining_tables (cafe_id, number, label) VALUES (${cafeIdSql}, ?, ?)`,
+      args: [cafe.slug, number, tableLabel(number - 1)],
+    });
+  }
+  let items = 0;
+  menu.forEach(([category, list], categoryIndex) => {
+    statements.push({
+      sql: `INSERT INTO categories (cafe_id, name, position) VALUES (${cafeIdSql}, ?, ?)`,
+      args: [cafe.slug, category, categoryIndex],
+    });
+    list.forEach(([name, price, image, description = null], position) => {
+      items++;
+      statements.push({
+        sql: `INSERT INTO menu_items (cafe_id, category_id, name, description, price, image_url, position)
+              VALUES (${cafeIdSql}, (SELECT id FROM categories WHERE cafe_id = ${cafeIdSql} AND name = ?),
+                      ?, ?, ?, ?, ?)`,
+        args: [cafe.slug, cafe.slug, category, name, description, price, imageUrl(image), position],
       });
     });
   });
+  await db.batch(statements);
+  return items;
+}
+
+async function ensureDemoCafe() {
+  if ((await cafesRepo.listAll()).length > 0) return;
+  await createCafeWithMenu(
+    VOLIDAM, VOLIDAM_MENU, 6, (file) => `/img/menu/${file}`, (i) => (i < 2 ? 'VIP кабинка' : null),
+  );
   console.log('[seed] создано демо-кафе Volidam (30 позиций, 6 столов)');
+}
+
+const QAZAGYM_MARKER = 'seed:qazagym';
+
+async function ensureQazagym() {
+  const marker = await db.prepare('SELECT 1 FROM schema_migrations WHERE name = ?').get(QAZAGYM_MARKER);
+  if (marker) return;
+
+  if (!(await cafesRepo.findBySlug(QAZAGYM.slug))) {
+    const items = await createCafeWithMenu(
+      QAZAGYM, QAZAGYM_MENU, QAZAGYM_TABLES, (file) => `/img/menu/qazagym/${file}.svg`,
+    );
+    console.log(`[seed] добавлен ресторан Qazagym (${items} позиций, ${QAZAGYM_TABLES} столов)`);
+  }
+  await db.prepare('INSERT INTO schema_migrations (name) VALUES (?)').run(QAZAGYM_MARKER);
 }
 
 export async function seedIfEmpty() {
   await ensureAdmin();
-  ensureDemoCafe();
+  await ensureDemoCafe();
+  await ensureQazagym();
 }

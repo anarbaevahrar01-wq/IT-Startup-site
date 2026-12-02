@@ -6,6 +6,13 @@ import { config } from '#src/config/env.js';
 import { seedIfEmpty } from '#src/db/seed.js';
 import { createApp } from '#src/app.js';
 
+if (config.isProd && config.database.url.startsWith('file:')) {
+  console.warn(
+    '\n  ⚠ DATABASE_URL не задан: база — локальный файл. На Render он стирается при каждом деплое!' +
+    '\n    Задайте DATABASE_URL (Render Postgres → Internal Database URL), см. README.\n',
+  );
+}
+
 await seedIfEmpty();
 
 const app = createApp();

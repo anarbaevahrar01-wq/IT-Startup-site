@@ -39,7 +39,7 @@ const sql = {
   removeTable: db.prepare('DELETE FROM dining_tables WHERE id = ? AND cafe_id = ?'),
 };
 
-/** Порядок значений для INSERT/UPDATE. node:sqlite не принимает undefined и boolean. */
+/** Порядок значений для INSERT/UPDATE. */
 const values = (data) =>
   CAFE_FIELDS.map((field) => {
     const value = data[field];
@@ -53,8 +53,8 @@ export const cafesRepo = {
   findById: (id) => sql.findById.get(id),
   findBySlug: (slug) => sql.findBySlug.get(slug),
 
-  create(data) {
-    return Number(sql.create.run(...values({ is_active: true, ...data })).lastInsertRowid);
+  async create(data) {
+    return (await sql.create.run(...values({ is_active: true, ...data }))).lastInsertRowid;
   },
   update: (id, data) => sql.update.run(...values(data), id),
   remove: (id) => sql.remove.run(id),
@@ -64,9 +64,9 @@ export const cafesRepo = {
     findByNumber: (cafeId, number) => sql.findTable.get(cafeId, number),
     findById: (cafeId, id) => sql.findTableById.get(id, cafeId),
     /** Добавляет стол со следующим свободным номером. */
-    addNext(cafeId, label = null) {
-      const { next } = sql.nextTableNumber.get(cafeId);
-      sql.addTable.run(cafeId, next, label);
+    async addNext(cafeId, label = null) {
+      const { next } = await sql.nextTableNumber.get(cafeId);
+      await sql.addTable.run(cafeId, next, label);
       return next;
     },
     updateLabel: (cafeId, id, label) => sql.updateTableLabel.run(label || null, id, cafeId),

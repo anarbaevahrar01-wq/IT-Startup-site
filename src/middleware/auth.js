@@ -8,9 +8,9 @@
 import { usersRepo } from '#src/modules/auth/users.repository.js';
 import { redirect } from '#src/lib/http.js';
 
-export function loadUser(req, res, next) {
+export async function loadUser(req, res, next) {
   const userId = req.session.userId;
-  req.user = userId ? (usersRepo.findById(userId) ?? null) : null;
+  req.user = userId ? (await usersRepo.findById(userId) ?? null) : null;
   // Пользователя удалили, а сессия осталась — забываем его
   if (userId && !req.user) delete req.session.userId;
   res.locals.currentUser = req.user;

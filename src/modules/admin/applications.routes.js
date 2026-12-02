@@ -8,23 +8,23 @@ import { toId } from '#src/lib/http.js';
 
 const router = Router();
 
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   res.render('admin/applications/index', {
     title: 'Өтінімдер',
     section: 'applications',
-    applications: applicationsRepo.list(),
+    applications: await applicationsRepo.list(),
   });
 });
 
-router.post('/:id/status', (req, res, next) => {
+router.post('/:id/status', async (req, res, next) => {
   const id = toId(req.params.id);
-  if (!applicationsRepo.findById(id) || !APPLICATION_STATUSES[req.body.status]) return next();
-  applicationsRepo.setStatus(id, req.body.status);
-  res.render('admin/applications/_card', { application: applicationsRepo.findById(id) });
+  if (!await applicationsRepo.findById(id) || !APPLICATION_STATUSES[req.body.status]) return next();
+  await applicationsRepo.setStatus(id, req.body.status);
+  res.render('admin/applications/_card', { application: await applicationsRepo.findById(id) });
 });
 
-router.delete('/:id', (req, res) => {
-  applicationsRepo.remove(toId(req.params.id));
+router.delete('/:id', async (req, res) => {
+  await applicationsRepo.remove(toId(req.params.id));
   res.send('');
 });
 

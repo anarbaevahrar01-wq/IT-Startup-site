@@ -19,47 +19,47 @@ const checkoutSchema = z.object({
   comment: optionalText(300),
 });
 
-router.post('/orders', (req, res) => {
+router.post('/orders', async (req, res) => {
   const { data, errors } = validate(checkoutSchema, req.body);
 
-  const renderWithErrors = (formErrors) => {
-    const cart = summarizeCart(req.session);
+  const renderWithErrors = async (formErrors) => {
+    const cart = await summarizeCart(req.session);
     res.status(422).render('pages/cart', {
       title: 'Себет',
       cart,
-      tables: cart.cafe ? cafesRepo.tables.list(cart.cafe.id) : [],
+      tables: cart.cafe ? await cafesRepo.tables.list(cart.cafe.id) : [],
       selectedTableId: Number(req.body.table_id) || null,
       values: req.body,
       errors: formErrors,
     });
   };
 
-  if (errors) return renderWithErrors(errors);
+  if (errors) return await renderWithErrors(errors);
 
   try {
-    const code = placeOrder({ session: req.session, user: req.user, input: data });
+    const code = await placeOrder({ session: req.session, user: req.user, input: data });
     return redirect(req, res, `/orders/${code}`);
   } catch (error) {
-    if (error instanceof OrderError) return renderWithErrors({ _form: error.message });
+    if (error instanceof OrderError) return await renderWithErrors({ _form: error.message });
     throw error;
   }
 });
 
 /** Данные заказа для страницы и для фрагмента статуса. */
-function loadOrder(code) {
-  const order = ordersRepo.findByCode(String(code).toUpperCase());
+async function loadOrder(code) {
+  const order = await ordersRepo.findByCode(String(code).toUpperCase());
   if (!order) return null;
   return {
     order,
-    items: ordersRepo.items(order.id),
+    items: await ordersRepo.items(order.id),
     steps: PROGRESS_STEPS,
     stepIndex: PROGRESS_STEPS.indexOf(order.status),
     isActive: isActiveStatus(order.status),
   };
 }
 
-router.get('/orders/:code', (req, res, next) => {
-  const model = loadOrder(req.params.code);
+router.get('/orders/:code', async (req, res, next) => {
+  const model = await loadOrder(req.params.code);
   if (!model) return next();
   res.render('pages/order', { title: `Тапсырыс ${model.order.code}`, ...model });
 });
@@ -68,8 +68,8 @@ router.get('/orders/:code', (req, res, next) => {
  * Фрагмент статуса — htmx запрашивает его каждые 5 секунд.
  * Когда заказ завершён, отвечаем кодом 286: это сигнал htmx прекратить опрос.
  */
-router.get('/orders/:code/status', (req, res, next) => {
-  const model = loadOrder(req.params.code);
+router.get('/orders/:code/status', async (req, res, next) => {
+  const model = await loadOrder(req.params.code);
   if (!model) return next();
   res.status(model.isActive ? 200 : 286).render('fragments/order-status', model);
 });

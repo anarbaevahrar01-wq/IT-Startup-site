@@ -1,13 +1,17 @@
 /**
- * Хранилище сессий express-session в таблице SQLite `sessions`.
- * Сессии переживают перезапуск сервера (в отличие от MemoryStore).
+ * Хранилище сессий express-session в таблице `sessions`.
+ * Сессии переживают перезапуск и деплой сервера (в отличие от MemoryStore).
  */
 import session from 'express-session';
 
 const ONE_DAY = 24 * 60 * 60 * 1000;
 
+/** Превращает промис в вызов колбэка express-session. */
+const callbackify = (promise, callback) =>
+  promise.then((value) => callback?.(null, value), (error) => callback?.(error));
+
 export class SqliteSessionStore extends session.Store {
-  /** @param {import('node:sqlite').DatabaseSync} db */
+  /** @param {typeof import('#src/db/index.js').db} db */
   constructor(db) {
     super();
     this.statements = {
@@ -21,7 +25,7 @@ export class SqliteSessionStore extends session.Store {
     };
 
     // Раз в час удаляем просроченные сессии. unref() — таймер не держит процесс.
-    setInterval(() => this.statements.prune.run(Date.now()), 60 * 60 * 1000).unref();
+    setInterval(() => this.statements.prune.run(Date.now()).catch(() => {}), 60 * 60 * 1000).unref();
   }
 
   static expiresAt(sess) {
@@ -30,38 +34,27 @@ export class SqliteSessionStore extends session.Store {
   }
 
   get(sid, callback) {
-    try {
-      const row = this.statements.get.get(sid, Date.now());
-      callback(null, row ? JSON.parse(row.data) : null);
-    } catch (error) {
-      callback(error);
-    }
+    callbackify(
+      this.statements.get.get(sid, Date.now()).then((row) => (row ? JSON.parse(row.data) : null)),
+      callback,
+    );
   }
 
   set(sid, sess, callback) {
-    try {
-      this.statements.set.run(sid, JSON.stringify(sess), SqliteSessionStore.expiresAt(sess));
-      callback?.(null);
-    } catch (error) {
-      callback?.(error);
-    }
+    callbackify(
+      this.statements.set.run(sid, JSON.stringify(sess), SqliteSessionStore.expiresAt(sess)).then(() => undefined),
+      callback,
+    );
   }
 
   touch(sid, sess, callback) {
-    try {
-      this.statements.touch.run(SqliteSessionStore.expiresAt(sess), sid);
-      callback?.(null);
-    } catch (error) {
-      callback?.(error);
-    }
+    callbackify(
+      this.statements.touch.run(SqliteSessionStore.expiresAt(sess), sid).then(() => undefined),
+      callback,
+    );
   }
 
   destroy(sid, callback) {
-    try {
-      this.statements.destroy.run(sid);
-      callback?.(null);
-    } catch (error) {
-      callback?.(error);
-    }
+    callbackify(this.statements.destroy.run(sid).then(() => undefined), callback);
   }
 }

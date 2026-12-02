@@ -32,7 +32,7 @@ router.post('/login', async (req, res) => {
 
   if (errors) return fail(errors);
 
-  const user = usersRepo.findByEmailWithPassword(data.email);
+  const user = await usersRepo.findByEmailWithPassword(data.email);
   // Одинаковое сообщение для «нет такого email» и «неверный пароль»
   if (!user || !(await verifyPassword(data.password, user.password_hash))) {
     return fail({ _form: 'Email немесе құпиясөз қате' });
@@ -68,9 +68,9 @@ router.post('/register', async (req, res) => {
     res.status(422).render('pages/auth/register', { title: 'Тіркелу', values: req.body, errors: formErrors });
 
   if (errors) return fail(errors);
-  if (usersRepo.emailExists(data.email)) return fail({ email: 'Бұл email тіркелген' });
+  if (await usersRepo.emailExists(data.email)) return fail({ email: 'Бұл email тіркелген' });
 
-  const userId = usersRepo.create({
+  const userId = await usersRepo.create({
     name: data.name,
     email: data.email,
     passwordHash: await hashPassword(data.password),
@@ -93,10 +93,10 @@ router.post('/logout', (req, res, next) => {
 
 /* ---------- Личный кабинет ---------- */
 
-router.get('/account', requireAuth, (req, res) => {
+router.get('/account', requireAuth, async (req, res) => {
   res.render('pages/account/index', {
     title: 'Жеке кабинет',
-    orders: ordersRepo.listByUser(req.user.id),
+    orders: await ordersRepo.listByUser(req.user.id),
   });
 });
 

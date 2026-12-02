@@ -15,8 +15,8 @@ const TEAM = [
   { name: 'Болатбекова Анель', role: 'Маркетинг және жарнама' },
 ];
 
-router.get('/', (req, res) => {
-  res.render('pages/home', { cafes: cafesRepo.listActive() });
+router.get('/', async (req, res) => {
+  res.render('pages/home', { cafes: await cafesRepo.listActive() });
 });
 
 router.get('/contacts', (req, res) => {
@@ -44,14 +44,14 @@ const applicationSchema = z.object({
   message: optionalText(1000),
 });
 
-router.post('/applications', (req, res) => {
+router.post('/applications', async (req, res) => {
   const { data, errors } = validate(applicationSchema, req.body);
 
   // Ответ — HTML-фрагмент, которым htmx заменяет форму
   if (errors) {
     return res.status(422).render('fragments/application-form', { values: req.body, errors });
   }
-  applicationsRepo.create(data);
+  await applicationsRepo.create(data);
   res.render('fragments/application-success', { cafeName: data.cafe_name });
 });
 

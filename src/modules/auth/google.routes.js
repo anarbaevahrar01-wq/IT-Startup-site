@@ -30,21 +30,21 @@ router.get('/auth/google', (req, res) => {
 });
 
 /** Находит или создаёт пользователя по профилю Google. Экспортируется для тестов. */
-export function findOrCreateUser(profile) {
-  const byGoogle = usersRepo.findByGoogleId(profile.googleId);
+export async function findOrCreateUser(profile) {
+  const byGoogle = await usersRepo.findByGoogleId(profile.googleId);
   if (byGoogle) {
-    usersRepo.linkGoogle(byGoogle.id, profile.googleId, profile.avatarUrl); // обновляем фото
+    await usersRepo.linkGoogle(byGoogle.id, profile.googleId, profile.avatarUrl); // обновляем фото
     return { user: byGoogle, isNew: false };
   }
 
-  const byEmail = usersRepo.findByEmail(profile.email);
+  const byEmail = await usersRepo.findByEmail(profile.email);
   if (byEmail) {
-    usersRepo.linkGoogle(byEmail.id, profile.googleId, profile.avatarUrl);
+    await usersRepo.linkGoogle(byEmail.id, profile.googleId, profile.avatarUrl);
     return { user: byEmail, isNew: false };
   }
 
-  const id = usersRepo.createFromGoogle(profile);
-  return { user: usersRepo.findById(id), isNew: true };
+  const id = await usersRepo.createFromGoogle(profile);
+  return { user: await usersRepo.findById(id), isNew: true };
 }
 
 router.get('/auth/google/callback', async (req, res) => {
@@ -67,7 +67,7 @@ router.get('/auth/google/callback', async (req, res) => {
   try {
     const accessToken = await exchangeCode(req.query.code, saved.codeVerifier);
     const profile = await fetchProfile(accessToken);
-    const { user, isNew } = findOrCreateUser(profile);
+    const { user, isNew } = await findOrCreateUser(profile);
 
     await signIn(req, user.id);
     flash(req, 'success', isNew ? `Тіркелу сәтті аяқталды, ${user.name}!` : `Қош келдіңіз, ${user.name}!`);

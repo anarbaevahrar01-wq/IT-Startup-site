@@ -11,46 +11,46 @@ import { toId, redirect, flash } from '#src/lib/http.js';
 const router = Router();
 
 /** Текущее кафе из ?cafe=ID (по умолчанию — первое). */
-function currentCafe(req) {
-  const cafes = cafesRepo.listAll();
+async function currentCafe(req) {
+  const cafes = await cafesRepo.listAll();
   const id = toId(req.query.cafe ?? req.body?.cafe_id);
   return { cafes, cafe: cafes.find((c) => c.id === id) ?? cafes[0] ?? null };
 }
 
 /* ---------- Список ---------- */
 
-router.get('/', (req, res) => {
-  const { cafes, cafe } = currentCafe(req);
+router.get('/', async (req, res) => {
+  const { cafes, cafe } = await currentCafe(req);
   res.render('admin/menu/index', {
     title: 'Мәзір',
     section: 'menu',
     cafes,
     cafe,
-    categories: cafe ? menuRepo.categories.list(cafe.id) : [],
-    items: cafe ? menuRepo.items.listByCafe(cafe.id) : [],
+    categories: cafe ? await menuRepo.categories.list(cafe.id) : [],
+    items: cafe ? await menuRepo.items.listByCafe(cafe.id) : [],
   });
 });
 
 /* ---------- Категории (htmx: ответ — обновлённый блок категорий) ---------- */
 
-function renderCategories(res, cafe, error = null) {
-  res.render('admin/menu/_categories', { cafe, categories: menuRepo.categories.list(cafe.id), error });
+async function renderCategories(res, cafe, error = null) {
+  res.render('admin/menu/_categories', { cafe, categories: await menuRepo.categories.list(cafe.id), error });
 }
 
-router.post('/categories', (req, res, next) => {
-  const cafe = cafesRepo.findById(toId(req.body.cafe_id));
+router.post('/categories', async (req, res, next) => {
+  const cafe = await cafesRepo.findById(toId(req.body.cafe_id));
   if (!cafe) return next();
   const name = String(req.body.name ?? '').trim().slice(0, 60);
-  if (!name) return renderCategories(res, cafe, 'Санат атауын енгізіңіз');
-  menuRepo.categories.create(cafe.id, name);
-  renderCategories(res, cafe);
+  if (!name) return await renderCategories(res, cafe, 'Санат атауын енгізіңіз');
+  await menuRepo.categories.create(cafe.id, name);
+  await renderCategories(res, cafe);
 });
 
-router.delete('/categories/:id', (req, res, next) => {
-  const category = menuRepo.categories.findById(toId(req.params.id));
+router.delete('/categories/:id', async (req, res, next) => {
+  const category = await menuRepo.categories.findById(toId(req.params.id));
   if (!category) return next();
-  menuRepo.categories.remove(category.id); // позиции останутся «без категории»
-  renderCategories(res, cafesRepo.findById(category.cafe_id));
+  await menuRepo.categories.remove(category.id); // позиции останутся «без категории»
+  await renderCategories(res, await cafesRepo.findById(category.cafe_id));
 });
 
 /* ---------- Позиции меню ---------- */
@@ -66,64 +66,62 @@ const itemSchema = z.object({
 });
 
 /** Категория должна принадлежать тому же кафе, иначе — «без категории». */
-const ownCategory = (categoryId, cafeId) =>
-  categoryId && menuRepo.categories.findById(categoryId)?.cafe_id === cafeId ? categoryId : null;
+const ownCategory = async (categoryId, cafeId) =>
+  categoryId && (await menuRepo.categories.findById(categoryId))?.cafe_id === cafeId ? categoryId : null;
 
-function renderForm(res, { item, cafe, values, errors, status = 200 }) {
+async function renderForm(res, { item, cafe, values, errors, status = 200 }) {
   res.status(status).render('admin/menu/form', {
     title: item ? `${item.name} — өңдеу` : 'Жаңа тағам',
     section: 'menu',
     item,
     cafe,
-    categories: menuRepo.categories.list(cafe.id),
+    categories: await menuRepo.categories.list(cafe.id),
     values,
     errors,
   });
 }
 
-router.get('/new', (req, res) => {
-  const { cafe } = currentCafe(req);
+router.get('/new', async (req, res) => {
+  const { cafe } = await currentCafe(req);
   if (!cafe) return redirect(req, res, '/admin/cafes/new');
-  renderForm(res, { item: null, cafe, values: { is_available: true }, errors: null });
+  await renderForm(res, { item: null, cafe, values: { is_available: true }, errors: null });
 });
 
-router.post('/', uploadImage, (req, res, next) => {
-  const cafe = cafesRepo.findById(toId(req.body.cafe_id));
+router.post('/', uploadImage, async (req, res, next) => {
+  const cafe = await cafesRepo.findById(toId(req.body.cafe_id));
   if (!cafe) return next();
 
   const { data, errors } = validate(itemSchema, req.body);
   if (errors || req.uploadError) {
-    removeUpload(uploadedUrl(req.file));
-    return renderForm(res, {
+    return await renderForm(res, {
       item: null, cafe, values: req.body, status: 422,
       errors: { ...errors, ...(req.uploadError && { image: req.uploadError }) },
     });
   }
 
-  menuRepo.items.create({
+  await menuRepo.items.create({
     ...data,
-    category_id: ownCategory(data.category_id, cafe.id),
-    image_url: uploadedUrl(req.file),
+    category_id: await ownCategory(data.category_id, cafe.id),
+    image_url: await uploadedUrl(req.file),
   });
   flash(req, 'success', `«${data.name}» мәзірге қосылды`);
   redirect(req, res, `/admin/menu?cafe=${cafe.id}`);
 });
 
-router.get('/:id/edit', (req, res, next) => {
-  const item = menuRepo.items.findById(toId(req.params.id));
+router.get('/:id/edit', async (req, res, next) => {
+  const item = await menuRepo.items.findById(toId(req.params.id));
   if (!item) return next();
-  renderForm(res, { item, cafe: cafesRepo.findById(item.cafe_id), values: item, errors: null });
+  await renderForm(res, { item, cafe: await cafesRepo.findById(item.cafe_id), values: item, errors: null });
 });
 
-router.post('/:id', uploadImage, (req, res, next) => {
-  const item = menuRepo.items.findById(toId(req.params.id));
+router.post('/:id', uploadImage, async (req, res, next) => {
+  const item = await menuRepo.items.findById(toId(req.params.id));
   if (!item) return next();
-  const cafe = cafesRepo.findById(item.cafe_id);
+  const cafe = await cafesRepo.findById(item.cafe_id);
 
   const { data, errors } = validate(itemSchema, { ...req.body, cafe_id: item.cafe_id });
   if (errors || req.uploadError) {
-    removeUpload(uploadedUrl(req.file));
-    return renderForm(res, {
+    return await renderForm(res, {
       item, cafe, values: { ...req.body, image_url: item.image_url }, status: 422,
       errors: { ...errors, ...(req.uploadError && { image: req.uploadError }) },
     });
@@ -132,13 +130,13 @@ router.post('/:id', uploadImage, (req, res, next) => {
   // Новое фото заменяет старое; галочка «удалить фото» — убирает его
   let imageUrl = item.image_url;
   if (req.file || data.remove_image) {
-    removeUpload(item.image_url);
-    imageUrl = uploadedUrl(req.file);
+    await removeUpload(item.image_url);
+    imageUrl = await uploadedUrl(req.file);
   }
 
-  menuRepo.items.update(item.id, {
+  await menuRepo.items.update(item.id, {
     ...data,
-    category_id: ownCategory(data.category_id, item.cafe_id),
+    category_id: await ownCategory(data.category_id, item.cafe_id),
     image_url: imageUrl,
   });
   flash(req, 'success', 'Өзгерістер сақталды');
@@ -146,18 +144,18 @@ router.post('/:id', uploadImage, (req, res, next) => {
 });
 
 /** Быстро скрыть/показать позицию (переключатель в таблице). */
-router.post('/:id/toggle', (req, res, next) => {
+router.post('/:id/toggle', async (req, res, next) => {
   const id = toId(req.params.id);
-  if (!menuRepo.items.findById(id)) return next();
-  menuRepo.items.toggle(id);
-  res.render('admin/menu/_item-row', { item: menuRepo.items.findById(id) });
+  if (!await menuRepo.items.findById(id)) return next();
+  await menuRepo.items.toggle(id);
+  res.render('admin/menu/_item-row', { item: await menuRepo.items.findById(id) });
 });
 
-router.delete('/:id', (req, res, next) => {
-  const item = menuRepo.items.findById(toId(req.params.id));
+router.delete('/:id', async (req, res, next) => {
+  const item = await menuRepo.items.findById(toId(req.params.id));
   if (!item) return next();
-  menuRepo.items.remove(item.id);
-  removeUpload(item.image_url);
+  await menuRepo.items.remove(item.id);
+  await removeUpload(item.image_url);
   res.send(''); // htmx удалит строку таблицы
 });
 

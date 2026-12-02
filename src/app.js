@@ -11,6 +11,8 @@ import nunjucks from 'nunjucks';
 import { config } from '#src/config/env.js';
 import { db } from '#src/db/index.js';
 import { SqliteSessionStore } from '#src/lib/session-store.js';
+import { serveUpload } from '#src/lib/upload.js';
+import { qazagymArt } from '#src/lib/qazagym-art.js';
 import { logoSvg, markShapes, CSS_VAR_COLORS } from '#src/lib/brand.js';
 import { formatMoney, formatDateTime, formatTime, timeAgo, initials } from '#src/lib/format.js';
 import { ORDER_STATUSES, APPLICATION_STATUSES } from '#src/modules/orders/order-status.js';
@@ -70,6 +72,15 @@ export function createApp() {
   /* ---------- Статика ---------- */
   const staticOptions = { maxAge: config.isProd ? '7d' : 0 };
   app.use(express.static(config.paths.public, staticOptions));
+  // Иллюстрации блюд Qazagym рисуются кодом (src/lib/qazagym-art.js)
+  app.get('/img/menu/qazagym/:name.svg', (req, res, next) => {
+    const svg = qazagymArt(req.params.name);
+    if (!svg) return next();
+    res.set('Cache-Control', `public, max-age=${config.isProd ? 7 * 86400 : 0}`);
+    res.type('image/svg+xml').send(svg);
+  });
+  // Загруженные фото хранятся в базе; старые файлы с диска (если остались) тоже отдаём
+  app.get('/uploads/:id', serveUpload);
   app.use('/uploads', express.static(config.paths.uploads, staticOptions));
   // Библиотеки из node_modules раздаём сами — без внешних CDN
   const vendor = (pkg) => path.join(config.paths.nodeModules, pkg);

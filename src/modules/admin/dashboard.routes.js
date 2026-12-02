@@ -10,8 +10,8 @@ const router = Router();
 
 const WEEKDAYS = ['Жс', 'Дс', 'Сс', 'Ср', 'Бс', 'Жм', 'Сб']; // Вс..Сб по-казахски
 
-function revenueChart() {
-  const days = ordersRepo.revenueByDay(7);
+async function revenueChart() {
+  const days = await ordersRepo.revenueByDay(7);
   const max = Math.max(...days.map((d) => d.revenue), 1);
   return days.map((d) => ({
     ...d,
@@ -20,21 +20,21 @@ function revenueChart() {
   }));
 }
 
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   res.render('admin/dashboard', {
     title: 'Басқару тақтасы',
     section: 'dashboard',
-    stats: ordersRepo.stats(),
-    usersCount: usersRepo.count(),
-    chart: revenueChart(),
-    topItems: ordersRepo.topItems(5),
-    activeOrders: ordersRepo.list({ status: 'active', limit: 8 }),
+    stats: await ordersRepo.stats(),
+    usersCount: await usersRepo.count(),
+    chart: await revenueChart(),
+    topItems: await ordersRepo.topItems(5),
+    activeOrders: await ordersRepo.list({ status: 'active', limit: 8 }),
   });
 });
 
 /** Фрагмент «Активные заказы» — обновляется через htmx каждые 10 секунд. */
-router.get('/live-orders', (req, res) => {
-  res.render('admin/_live-orders', { activeOrders: ordersRepo.list({ status: 'active', limit: 8 }) });
+router.get('/live-orders', async (req, res) => {
+  res.render('admin/_live-orders', { activeOrders: await ordersRepo.list({ status: 'active', limit: 8 }) });
 });
 
 export default router;

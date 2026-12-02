@@ -19,10 +19,10 @@ const router = Router();
 router.use(requireAdmin);
 
 // Счётчики в боковом меню (новые заказы и заявки)
-router.use((req, res, next) => {
+router.use(async (req, res, next) => {
   res.locals.badges = {
-    orders: ordersRepo.stats().counts.new ?? 0,
-    applications: applicationsRepo.countNew(),
+    orders: (await ordersRepo.stats()).counts.new ?? 0,
+    applications: await applicationsRepo.countNew(),
   };
   next();
 });

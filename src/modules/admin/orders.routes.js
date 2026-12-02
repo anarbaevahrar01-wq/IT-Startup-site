@@ -20,34 +20,34 @@ function readFilters(query) {
   };
 }
 
-const listOrders = (filters) =>
-  ordersRepo.list({ ...filters, status: filters.status === 'all' ? null : filters.status });
+const listOrders = async (filters) =>
+  await ordersRepo.list({ ...filters, status: filters.status === 'all' ? null : filters.status });
 
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   const filters = readFilters(req.query);
   res.render('admin/orders/index', {
     title: 'Тапсырыстар',
     section: 'orders',
     filters,
-    orders: listOrders(filters),
-    cafes: cafesRepo.listAll(),
-    counts: ordersRepo.stats().counts,
+    orders: await listOrders(filters),
+    cafes: await cafesRepo.listAll(),
+    counts: (await ordersRepo.stats()).counts,
   });
 });
 
 /** Только строки таблицы — для автообновления через htmx. */
-router.get('/rows', (req, res) => {
-  res.render('admin/orders/_rows', { orders: listOrders(readFilters(req.query)) });
+router.get('/rows', async (req, res) => {
+  res.render('admin/orders/_rows', { orders: await listOrders(readFilters(req.query)) });
 });
 
-router.get('/:id', (req, res, next) => {
-  const order = ordersRepo.findById(toId(req.params.id));
+router.get('/:id', async (req, res, next) => {
+  const order = await ordersRepo.findById(toId(req.params.id));
   if (!order) return next();
   res.render('admin/orders/show', {
     title: `Тапсырыс ${order.code}`,
     section: 'orders',
     order,
-    items: ordersRepo.items(order.id),
+    items: await ordersRepo.items(order.id),
   });
 });
 
@@ -55,15 +55,15 @@ router.get('/:id', (req, res, next) => {
  * Смена статуса. Из таблицы (htmx) возвращаем обновлённую строку,
  * со страницы заказа — перенаправляем обратно.
  */
-router.post('/:id/status', (req, res, next) => {
-  const order = ordersRepo.findById(toId(req.params.id));
+router.post('/:id/status', async (req, res, next) => {
+  const order = await ordersRepo.findById(toId(req.params.id));
   if (!order) return next();
   if (!STATUS_KEYS.includes(req.body.status)) return res.status(400).end();
 
-  ordersRepo.updateStatus(order.id, req.body.status);
+  await ordersRepo.updateStatus(order.id, req.body.status);
 
   if (req.body.from === 'row') {
-    return res.render('admin/orders/_row', { order: ordersRepo.findById(order.id) });
+    return res.render('admin/orders/_row', { order: await ordersRepo.findById(order.id) });
   }
   flash(req, 'success', 'Мәртебе жаңартылды');
   redirect(req, res, `/admin/orders/${order.id}`);
