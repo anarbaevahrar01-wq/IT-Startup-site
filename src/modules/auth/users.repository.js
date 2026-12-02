@@ -29,22 +29,22 @@ const sql = {
 export const usersRepo = {
   findById: (id) => sql.findById.get(id),
   findByEmailWithPassword: (email) => sql.findByEmailWithPassword.get(email),
-  emailExists: (email) => Boolean(sql.emailExists.get(email)),
-  create({ name, email, passwordHash, role = 'customer' }) {
-    return Number(sql.create.run(name, email, passwordHash, role).lastInsertRowid);
+  emailExists: async (email) => Boolean(await sql.emailExists.get(email)),
+  async create({ name, email, passwordHash, role = 'customer' }) {
+    return (await sql.create.run(name, email, passwordHash, role)).lastInsertRowid;
   },
   list: () => sql.list.all(),
 
   /* --- Google --- */
   findByGoogleId: (googleId) => sql.findByGoogleId.get(googleId),
   findByEmail: (email) => sql.findByEmail.get(email),
-  createFromGoogle({ name, email, googleId, avatarUrl }) {
-    return Number(sql.createFromGoogle.run(name, email, googleId, avatarUrl ?? null).lastInsertRowid);
+  async createFromGoogle({ name, email, googleId, avatarUrl }) {
+    return (await sql.createFromGoogle.run(name, email, googleId, avatarUrl ?? null)).lastInsertRowid;
   },
   /** Привязывает Google-аккаунт к существующему пользователю (и обновляет фото). */
   linkGoogle: (id, googleId, avatarUrl) => sql.linkGoogle.run(googleId, avatarUrl ?? null, id),
-  count: () => sql.count.get().n,
-  countAdmins: () => sql.countAdmins.get().n,
+  count: async () => (await sql.count.get()).n,
+  countAdmins: async () => (await sql.countAdmins.get()).n,
   setRole: (id, role) => sql.setRole.run(role, id),
   remove: (id) => sql.remove.run(id),
 };

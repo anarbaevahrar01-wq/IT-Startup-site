@@ -57,20 +57,20 @@ export const menuRepo = {
      * Фильтруем в JS: lower() в SQLite понимает только латиницу,
      * а toLocaleLowerCase корректно работает с кириллицей и казахскими буквами.
      */
-    searchAvailable(cafeId, query = '') {
-      const items = sql.listAvailable.all(cafeId);
+    async searchAvailable(cafeId, query = '') {
+      const items = await sql.listAvailable.all(cafeId);
       const q = String(query).trim().slice(0, 60).toLocaleLowerCase('kk');
       if (!q) return items;
       return items.filter((item) =>
         `${item.name} ${item.description ?? ''}`.toLocaleLowerCase('kk').includes(q));
     },
     findById: (id) => sql.findItem.get(id),
-    create(data) {
-      const result = sql.createItem.run(
+    async create(data) {
+      const result = await sql.createItem.run(
         data.cafe_id, data.category_id ?? null, data.name, data.description ?? null,
         data.price, data.image_url ?? null, data.is_available ? 1 : 0,
       );
-      return Number(result.lastInsertRowid);
+      return result.lastInsertRowid;
     },
     update: (id, data) =>
       sql.updateItem.run(

@@ -18,7 +18,7 @@ export const applicationsRepo = {
     sql.create.run(data.cafe_name, data.contact_name, data.phone, data.email ?? null, data.message ?? null),
   list: () => sql.list.all(),
   findById: (id) => sql.findById.get(id),
-  countNew: () => sql.countNew.get().n,
+  countNew: async () => (await sql.countNew.get()).n,
   setStatus: (id, status) => sql.setStatus.run(status, id),
   remove: (id) => sql.remove.run(id),
 };

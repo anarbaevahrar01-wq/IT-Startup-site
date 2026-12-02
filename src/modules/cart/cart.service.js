@@ -28,8 +28,8 @@ export function cartCount(session) {
  * Добавляет блюдо в корзину.
  * @returns {{ ok: boolean, item?: object, switchedCafe?: boolean }}
  */
-export function addItem(session, menuItemId) {
-  const item = menuRepo.items.findById(menuItemId);
+export async function addItem(session, menuItemId) {
+  const item = await menuRepo.items.findById(menuItemId);
   if (!item || !item.is_available) return { ok: false };
 
   const cart = getCart(session);
@@ -61,12 +61,12 @@ export function clearCart(session) {
  * Полное содержимое корзины с актуальными ценами из базы.
  * Недоступные или удалённые блюда автоматически убираются.
  */
-export function summarizeCart(session) {
+export async function summarizeCart(session) {
   const cart = getCart(session);
   const lines = [];
 
   for (const [id, quantity] of Object.entries(cart.items)) {
-    const item = menuRepo.items.findById(Number(id));
+    const item = await menuRepo.items.findById(Number(id));
     if (!item || !item.is_available || item.cafe_id !== cart.cafeId) {
       delete cart.items[id];
       continue;
@@ -74,7 +74,7 @@ export function summarizeCart(session) {
     lines.push({ item, quantity, subtotal: item.price * quantity });
   }
 
-  const cafe = cart.cafeId ? cafesRepo.findById(cart.cafeId) : null;
+  const cafe = cart.cafeId ? await cafesRepo.findById(cart.cafeId) : null;
   return {
     cafe,
     lines,
