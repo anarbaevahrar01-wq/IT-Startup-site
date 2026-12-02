@@ -4,6 +4,7 @@
  */
 import { config } from '#src/config/env.js';
 import { seedIfEmpty } from '#src/db/seed.js';
+import { importQazagymPhotos } from '#src/db/qazagym-photos.js';
 import { createApp } from '#src/app.js';
 
 if (config.isProd && config.database.url.startsWith('file:')) {
@@ -19,6 +20,9 @@ const app = createApp();
 const server = app.listen(config.port, () => {
   console.log(`\n  QR DINE запущен: ${config.baseUrl}`);
   console.log(`  Админ-панель:    ${config.baseUrl}/admin\n`);
+
+  // Фото блюд Qazagym с сайта ресторана — один раз, в фоне
+  importQazagymPhotos().catch((error) => console.warn(`[photos] импорт отложен: ${error.message}`));
 });
 
 // Корректное завершение (Ctrl+C, остановка контейнера)
